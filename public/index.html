@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CADMIND — AutoCAD AI Assistant</title>
+<style>
+  /* ── Reset & root ──────────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0f0f0f;
+    --surface:   #1a1a1a;
+    --surface2:  #222222;
+    --border:    #2e2e2e;
+    --text:      #e8e8e8;
+    --muted:     #888;
+    --accent:    #f97316;
+    --accent-h:  #fb923c;
+    --accent-dim:#7c3913;
+    --user-bg:   #1e2a1a;
+    --user-text: #b8f0a0;
+    --ai-bg:     #1a1a2e;
+    --ai-text:   #c4c8f0;
+    --chip-bg:   #222;
+    --chip-bd:   #3a3a3a;
+    --chip-text: #ccc;
+    --red:       #ef4444;
+    --green:     #22c55e;
+    --radius:    16px;
+    --shadow:    0 8px 40px rgba(0,0,0,0.6), 0 2px 8px rgba(0,0,0,0.4);
+  }
+
+  body.light {
+    --bg:        #f0f0f0;
+    --surface:   #ffffff;
+    --surface2:  #f5f5f5;
+    --border:    #e0e0e0;
+    --text:      #1a1a1a;
+    --muted:     #666;
+    --accent:    #ea6a10;
+    --accent-h:  #f97316;
+    --accent-dim:#fde8d8;
+    --user-bg:   #e8f5e0;
+    --user-text: #1a4a0a;
+    --ai-bg:     #eef0fc;
+    --ai-text:   #1a1e5a;
+    --chip-bg:   #f0f0f0;
+    --chip-bd:   #ddd;
+    --chip-text: #444;
+    --shadow:    0 8px 40px rgba(0,0,0,0.15), 0 2px 8px rgba(0,0,0,0.08);
+  }
+
+  html, body { height: 100%; background: var(--bg); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--text); transition: background 0.2s, color 0.2s; }
+
+  /* ── Widget container ──────────────────────────────────────────────── */
+  #cadmind {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    width: 420px;
+    height: 620px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    z-index: 9999;
+  }
+
+  #cadmind.collapsed {
+    height: 56px;
+    width: 180px;
+    border-radius: 28px;
+  }
+
+  #cadmind.collapsed .widget-body { display: none; }
+
+  /* ── Header ────────────────────────────────────────────────────────── */
+  .widget-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    width: 28px; height: 28px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 12px; color: #fff;
+    flex-shrink: 0;
+    letter-spacing: -0.5px;
+  }
+
+  .header-title { flex: 1; }
+  .header-title strong { font-size: 14px; font-weight: 700; letter-spacing: 0.5px; }
+  .header-title span { font-size: 11px; color: var(--muted); display: block; margin-top: 1px; }
+
+  .header-actions { display: flex; gap: 6px; align-items: center; }
+
+  .icon-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    width: 28px; height: 28px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+
+  /* ── Status bar ────────────────────────────────────────────────────── */
+  #status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  #status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--red);
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  #status-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+  #model-select {
+    margin-left: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    font-size: 11px;
+    padding: 2px 6px;
+    cursor: pointer;
+    outline: none;
+  }
+  #model-select:hover { border-color: var(--accent); }
+
+  /* ── Widget body ───────────────────────────────────────────────────── */
+  .widget-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Messages ──────────────────────────────────────────────────────── */
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-track { background: transparent; }
+  #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .msg {
+    max-width: 88%;
+    padding: 10px 13px;
+    border-radius: 13px;
+    font-size: 13px;
+    line-height: 1.55;
+    animation: fadeUp 0.2s ease;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    background: var(--user-bg);
+    color: var(--user-text);
+    border-bottom-right-radius: 4px;
+  }
+
+  .msg.ai {
+    align-self: flex-start;
+    background: var(--ai-bg);
+    color: var(--ai-text);
+    border-bottom-left-radius: 4px;
+  }
+
+  .msg.ai.streaming::after {
+    content: '▋';
+    display: inline;
+    animation: blink 0.8s step-end infinite;
+    color: var(--accent);
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  .msg-label {
+    font-size: 10px;
+    color: var(--muted);
+    margin-bottom: 2px;
+    padding: 0 2px;
+  }
+
+  /* ── Welcome / empty state ─────────────────────────────────────────── */
+  #welcome {
+    text-align: center;
+    padding: 24px 16px 16px;
+    color: var(--muted);
+  }
+  #welcome .w-icon {
+    font-size: 32px;
+    display: block;
+    margin-bottom: 8px;
+  }
+  #welcome strong { display: block; font-size: 14px; color: var(--text); margin-bottom: 4px; }
+  #welcome p { font-size: 12px; line-height: 1.5; }
+
+  /* ── Quick chips ───────────────────────────────────────────────────── */
+  #chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 14px 10px;
+    flex-shrink: 0;
+  }
+
+  .chip {
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-bd);
+    color: var(--chip-text);
+    border-radius: 20px;
+    font-size: 11px;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .chip:hover { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+  /* ── Input area ────────────────────────────────────────────────────── */
+  .input-area {
+    padding: 10px 14px 14px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+  }
+
+  #user-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text);
+    font-size: 13px;
+    padding: 9px 12px;
+    resize: none;
+    min-height: 38px;
+    max-height: 100px;
+    outline: none;
+    font-family: inherit;
+    line-height: 1.4;
+    transition: border-color 0.15s;
+  }
+  #user-input:focus { border-color: var(--accent); }
+  #user-input::placeholder { color: var(--muted); }
+
+  #send-btn {
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    width: 36px; height: 36px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  #send-btn:hover { background: var(--accent-h); transform: scale(1.05); }
+  #send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  #mic-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--muted);
+    width: 36px; height: 36px;
+    cursor: pointer;
+    font-size: 15px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  #mic-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #mic-btn.recording { background: var(--red); border-color: var(--red); color: #fff; animation: pulse 1s ease infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+  /* ── Footer hint ───────────────────────────────────────────────────── */
+  .footer-hint {
+    text-align: center;
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 6px;
+    opacity: 0.6;
+  }
+
+  /* ── Floating toggle button (when collapsed) ───────────────────────── */
+  #fab {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    display: none;
+    width: 56px; height: 56px;
+    background: var(--accent);
+    border-radius: 50%;
+    border: none;
+    color: #fff;
+    font-size: 24px;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(249,115,22,0.5);
+    z-index: 9998;
+    align-items: center; justify-content: center;
+    transition: transform 0.2s;
+  }
+  #fab:hover { transform: scale(1.08); }
+
+  /* ── Responsive ────────────────────────────────────────────────────── */
+  @media (max-width: 480px) {
+    #cadmind { width: calc(100vw - 24px); right: 12px; bottom: 12px; height: 90vh; }
+  }
+
+  /* ── Markdown-like formatting in AI messages ──────────────────────── */
+  .msg.ai b, .msg.ai strong { color: var(--accent); font-weight: 600; }
+  .msg.ai code {
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    color: #a0d8a0;
+  }
+  body.light .msg.ai code { background: rgba(0,0,0,0.06); color: #1a5a1a; }
+</style>
+</head>
+<body>
+
+<div id="cadmind">
+  <!-- Header -->
+  <div class="widget-header" id="header-toggle">
+    <div class="logo">CM</div>
+    <div class="header-title">
+      <strong>CADMIND</strong>
+      <span>AutoCAD AI Assistant</span>
+    </div>
+    <div class="header-actions" onclick="event.stopPropagation()">
+      <button class="icon-btn" id="theme-btn" title="Toggle theme">☀</button>
+      <button class="icon-btn" id="export-btn" title="Export chat">⬇</button>
+      <button class="icon-btn" id="clear-btn" title="Clear chat">✕</button>
+      <button class="icon-btn" id="min-btn" title="Minimize">—</button>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div id="status-bar">
+    <div id="status-dot"></div>
+    <span id="status-text">Connecting to Ollama…</span>
+    <select id="model-select">
+      <option value="">Loading models…</option>
+    </select>
+  </div>
+
+  <div class="widget-body">
+    <!-- Messages -->
+    <div id="messages">
+      <div id="welcome">
+        <span class="w-icon">🛠</span>
+        <strong>Welcome to CADMIND</strong>
+        <p>Ask me anything about AutoCAD — commands, shortcuts, tools, step-by-step workflows.</p>
+      </div>
+    </div>
+
+    <!-- Quick chips -->
+    <div id="chips">
+      <div class="chip" onclick="sendChip('How do I use the TRIM command?')">Trim</div>
+      <div class="chip" onclick="sendChip('Explain OFFSET with an example')">Offset</div>
+      <div class="chip" onclick="sendChip('How do I create a block?')">Blocks</div>
+      <div class="chip" onclick="sendChip('What are the most useful AutoCAD keyboard shortcuts?')">Shortcuts</div>
+      <div class="chip" onclick="sendChip('How do I set up layers properly?')">Layers</div>
+      <div class="chip" onclick="sendChip('How do I plot/print a drawing to PDF?')">Plot to PDF</div>
+      <div class="chip" onclick="sendChip('Explain ARRAY command with types')">Array</div>
+      <div class="chip" onclick="sendChip('What is xref and how do I attach one?')">Xref</div>
+    </div>
+
+    <!-- Input -->
+    <div class="input-area">
+      <div class="input-row">
+        <textarea id="user-input" placeholder="Ask about any AutoCAD command…" rows="1"></textarea>
+        <button id="mic-btn" title="Voice input">🎙</button>
+        <button id="send-btn" title="Send">➤</button>
+      </div>
+      <div class="footer-hint">Powered by Ollama · running locally · no data sent online</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let currentModel = '';
+let isStreaming = false;
+let isCollapsed = false;
+let recognition = null;
+let isRecording = false;
+
+// ─── DOM refs ─────────────────────────────────────────────────────────────────
+const messagesEl   = document.getElementById('messages');
+const inputEl      = document.getElementById('user-input');
+const sendBtn      = document.getElementById('send-btn');
+const micBtn       = document.getElementById('mic-btn');
+const modelSelect  = document.getElementById('model-select');
+const statusDot    = document.getElementById('status-dot');
+const statusText   = document.getElementById('status-text');
+const welcomeEl    = document.getElementById('welcome');
+const clearBtn     = document.getElementById('clear-btn');
+const exportBtn    = document.getElementById('export-btn');
+const themeBtn     = document.getElementById('theme-btn');
+const minBtn       = document.getElementById('min-btn');
+const cadmind      = document.getElementById('cadmind');
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+(async function init() {
+  // Load theme preference
+  if (localStorage.getItem('cadmind-theme') === 'light') {
+    document.body.classList.add('light');
+    themeBtn.textContent = '🌙';
+  }
+
+  // Check Ollama and load models
+  await refreshStatus();
+
+  // Restore chat history
+  await restoreHistory();
+
+  // Set up voice input
+  setupVoice();
+})();
+
+// ─── Ollama status check ───────────────────────────────────────────────────────
+async function refreshStatus() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    if (data.ok) {
+      statusDot.classList.add('online');
+      statusText.textContent = 'Ollama connected';
+      populateModels(data.models);
+    } else {
+      statusText.textContent = 'Ollama offline — run: ollama serve';
+    }
+  } catch {
+    statusText.textContent = 'Cannot reach server';
+  }
+}
+
+function populateModels(models) {
+  modelSelect.innerHTML = '';
+  if (!models || models.length === 0) {
+    modelSelect.innerHTML = '<option value="">No models — run: ollama pull llama3</option>';
+    return;
+  }
+  // Prefer llama3 or mistral as default
+  const preferred = ['llama3', 'llama3:latest', 'mistral', 'mistral:latest', 'codellama'];
+  const sorted = [...models].sort((a, b) => {
+    const ai = preferred.findIndex(p => a.startsWith(p));
+    const bi = preferred.findIndex(p => b.startsWith(p));
+    if (ai === -1 && bi === -1) return 0;
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+  sorted.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    modelSelect.appendChild(opt);
+  });
+  currentModel = sorted[0];
+  modelSelect.value = currentModel;
+}
+
+modelSelect.addEventListener('change', () => {
+  currentModel = modelSelect.value;
+});
+
+// ─── Restore history ──────────────────────────────────────────────────────────
+async function restoreHistory() {
+  try {
+    const res = await fetch('/api/history');
+    const history = await res.json();
+    if (history.length > 0) {
+      welcomeEl.remove();
+      history.forEach(msg => {
+        if (msg.role !== 'system') appendMessage(msg.role === 'user' ? 'user' : 'ai', msg.content);
+      });
+    }
+  } catch {}
+}
+
+// ─── Append message ───────────────────────────────────────────────────────────
+function appendMessage(role, text) {
+  if (welcomeEl.parentNode) welcomeEl.remove();
+
+  const wrap = document.createElement('div');
+  wrap.style.display = 'flex';
+  wrap.style.flexDirection = 'column';
+  wrap.style.alignItems = role === 'user' ? 'flex-end' : 'flex-start';
+
+  const label = document.createElement('div');
+  label.className = 'msg-label';
+  label.textContent = role === 'user' ? 'You' : 'CADMIND';
+
+  const bubble = document.createElement('div');
+  bubble.className = `msg ${role}`;
+  bubble.textContent = text;
+
+  wrap.appendChild(label);
+  wrap.appendChild(bubble);
+  messagesEl.appendChild(wrap);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return bubble;
+}
+
+// ─── Send message with streaming ──────────────────────────────────────────────
+async function sendMessage(text) {
+  text = text.trim();
+  if (!text || isStreaming) return;
+  if (!currentModel) {
+    appendMessage('ai', '⚠ No model selected. Please install one: ollama pull llama3');
+    return;
+  }
+
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+  appendMessage('user', text);
+  isStreaming = true;
+  sendBtn.disabled = true;
+  sendBtn.textContent = '⏹';
+
+  // Create streaming AI bubble
+  const aiBubble = appendMessage('ai', '');
+  aiBubble.classList.add('streaming');
+  let fullText = '';
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text, model: currentModel })
+    });
+
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({ error: 'Unknown error' }));
+      aiBubble.textContent = '⚠ ' + (err.error || 'Error connecting to Ollama');
+      aiBubble.classList.remove('streaming');
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      const chunk = decoder.decode(value, { stream: true });
+      const lines = chunk.split('\n').filter(l => l.startsWith('data: '));
+
+      for (const line of lines) {
+        try {
+          const json = JSON.parse(line.slice(6));
+          if (json.token) {
+            fullText += json.token;
+            aiBubble.textContent = fullText;
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+          if (json.done) {
+            aiBubble.classList.remove('streaming');
+          }
+          if (json.error) {
+            aiBubble.textContent = '⚠ ' + json.error;
+            aiBubble.classList.remove('streaming');
+          }
+        } catch {}
+      }
+    }
+  } catch (err) {
+    aiBubble.textContent = '⚠ Connection error: ' + err.message;
+    aiBubble.classList.remove('streaming');
+  } finally {
+    isStreaming = false;
+    sendBtn.disabled = false;
+    sendBtn.textContent = '➤';
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+}
+
+// ─── Input events ─────────────────────────────────────────────────────────────
+sendBtn.addEventListener('click', () => sendMessage(inputEl.value));
+
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage(inputEl.value);
+  }
+});
+
+inputEl.addEventListener('input', () => {
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 100) + 'px';
+});
+
+function sendChip(text) {
+  inputEl.value = text;
+  sendMessage(text);
+}
+
+// ─── Clear chat ───────────────────────────────────────────────────────────────
+clearBtn.addEventListener('click', async () => {
+  if (!confirm('Clear all chat history?')) return;
+  await fetch('/api/clear-history', { method: 'POST' });
+  messagesEl.innerHTML = '';
+  const w = document.createElement('div');
+  w.id = 'welcome';
+  w.innerHTML = '<span class="w-icon">🛠</span><strong>Welcome to CADMIND</strong><p>Ask me anything about AutoCAD — commands, shortcuts, tools, step-by-step workflows.</p>';
+  messagesEl.appendChild(w);
+});
+
+// ─── Export chat ──────────────────────────────────────────────────────────────
+exportBtn.addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/history');
+    const history = await res.json();
+    if (!history.length) { alert('No chat history to export.'); return; }
+
+    let md = `# CADMIND Chat Export\n_${new Date().toLocaleString()}_\n\n`;
+    history.forEach(m => {
+      if (m.role === 'user') md += `**You:** ${m.content}\n\n`;
+      else if (m.role === 'assistant') md += `**CADMIND:** ${m.content}\n\n---\n\n`;
+    });
+
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cadmind-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('Export failed: ' + e.message);
+  }
+});
+
+// ─── Theme toggle ─────────────────────────────────────────────────────────────
+themeBtn.addEventListener('click', () => {
+  document.body.classList.toggle('light');
+  const isLight = document.body.classList.contains('light');
+  themeBtn.textContent = isLight ? '🌙' : '☀';
+  localStorage.setItem('cadmind-theme', isLight ? 'light' : 'dark');
+});
+
+// ─── Minimize ─────────────────────────────────────────────────────────────────
+minBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cadmind.classList.toggle('collapsed');
+  isCollapsed = cadmind.classList.contains('collapsed');
+  minBtn.textContent = isCollapsed ? '⬆' : '—';
+});
+
+// ─── Voice input ──────────────────────────────────────────────────────────────
+function setupVoice() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    micBtn.style.display = 'none';
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.continuous = false;
+  recognition.interimResults = true;
+
+  recognition.onresult = (e) => {
+    const transcript = Array.from(e.results)
+      .map(r => r[0].transcript)
+      .join('');
+    inputEl.value = transcript;
+  };
+
+  recognition.onend = () => {
+    isRecording = false;
+    micBtn.classList.remove('recording');
+    if (inputEl.value.trim()) sendMessage(inputEl.value);
+  };
+
+  recognition.onerror = () => {
+    isRecording = false;
+    micBtn.classList.remove('recording');
+  };
+
+  micBtn.addEventListener('click', () => {
+    if (isRecording) {
+      recognition.stop();
+    } else {
+      isRecording = true;
+      micBtn.classList.add('recording');
+      recognition.start();
+    }
+  });
+}
+
+// ─── Periodic status refresh ──────────────────────────────────────────────────
+setInterval(refreshStatus, 30000);
+</script>
+</body>
+</html>

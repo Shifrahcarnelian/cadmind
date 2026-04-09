@@ -1,0 +1,41 @@
+# ─────────────────────────────────────────────────────────────
+#  CADMIND v2.0 — Requirements
+#  AutoCAD AI Assistant powered by Ollama (fully local)
+# ─────────────────────────────────────────────────────────────
+
+# ── Node.js ───────────────────────────────────────────────────
+# Runtime: Node.js >= 14.0.0
+# No npm packages required — uses only built-in modules:
+#   http      (HTTP server + Ollama proxy)
+#   fs        (file I/O for history + commands DB)
+#   path      (cross-platform file paths)
+
+# ── Ollama ────────────────────────────────────────────────────
+# Download:  https://ollama.ai
+# Version:   >= 0.1.0 (any current release)
+# API port:  11434 (default, no config needed)
+
+# ── Ollama models (install at least one) ──────────────────────
+# Recommended:
+#   ollama pull llama3           # Best quality, general purpose
+#   ollama pull mistral          # Faster, lighter weight
+#   ollama pull codellama        # Best for AutoLISP scripting
+#   ollama pull llama3:8b        # Smaller llama3 variant
+#   ollama pull phi3             # Very fast, low RAM usage
+
+# ── System requirements ───────────────────────────────────────
+# OS:     Windows 10/11, macOS 12+, Ubuntu 20.04+
+# RAM:    8 GB minimum (16 GB recommended for llama3)
+# Disk:   ~5 GB per model (llama3 = 4.7 GB, mistral = 4.1 GB)
+# CPU:    Any modern x86-64 processor
+# GPU:    Optional — Ollama auto-detects NVIDIA/AMD/Apple Silicon
+
+# ── Browser (for the frontend) ────────────────────────────────
+# Chrome 80+    Full support including voice input
+# Edge 80+      Full support including voice input
+# Firefox 78+   Full support (no voice input)
+# Safari 14+    Supported (no voice input on desktop)
+
+# ── No Python, no pip, no npm install needed ──────────────────
+# This file documents system-level dependencies only.
+# Run with: node server.js
